@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets
+.env
+
+# MLflow local store (tracking DB + artifacts stay on the laptop / Docker volume)
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Processed data is rebuilt from raw by code
+data/processed/
+
+# Private planning notes, not part of the submission
+project-docs/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

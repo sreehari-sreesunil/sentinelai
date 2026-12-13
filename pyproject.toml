@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinel"
+version = "0.1.0"
+description = "SentinelAI: autonomous ML monitoring and self-healing platform"
+readme = "README.md"
+requires-python = ">=3.12"
+# Ranges, not exact pins: allow bug-fix releases, block surprise major upgrades.
+dependencies = [
+    "pandas>=3.0,<4",
+    "pyarrow>=20",              # parquet read/write for the processed splits
+    "scikit-learn>=1.8,<2",
+    "xgboost-cpu>=3.0,<4",      # CPU-only wheel: ~2 MB vs ~100+ MB for the CUDA build
+    "mlflow>=3.0,<4",
+    "pydantic-settings>=2.6,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "dvc[gdrive]>=3.60,<4",     # data versioning; Google Drive remote
+    # PyDrive2 pins pyOpenSSL<=24.2.1, so pip picks an old pyOpenSSL that crashes on the new
+    # `cryptography` DVC itself needs (error: module 'lib' has no attribute 'GEN_EMAIL').
+    # Install with: pip install -e ".[dev]" && pip install "pyopenssl>=25"
+]
+
+[tool.setuptools.packages.find]
+include = ["sentinel*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
