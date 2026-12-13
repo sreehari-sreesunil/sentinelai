@@ -1,0 +1,5 @@
+# Store text files with LF in git; avoids CRLF breaking shell scripts inside Linux containers.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.parquet binary
+*.pdf binary
