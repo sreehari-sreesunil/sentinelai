@@ -1,0 +1,10 @@
+# Runtime deps for the API image ONLY (the laptop venv uses pyproject.toml).
+# mlflow-skinny = MLflow client without the server, UI, SQLAlchemy, Flask etc.: the API only
+# needs to ask the registry for the champion and download it. Same ranges as pyproject.toml.
+mlflow-skinny>=3.0,<4
+xgboost-cpu>=3.0,<4
+scikit-learn>=1.8,<2
+pandas>=3.0,<4
+pydantic-settings>=2.6,<3
+fastapi>=0.115,<1
+uvicorn>=0.30,<1

@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     mlflow_experiment: str = "fraud-xgboost"
     registered_model: str = "fraud-xgboost"
 
+    # Serving (Session 02)
+    fraud_threshold: float = 0.5  # probability >= threshold -> is_fraud=True
+    prediction_log_path: Path = ROOT / "logs" / "predictions.jsonl"  # API -> drift worker (D3)
+    reload_interval_s: float = 30.0  # how often the API asks the registry "new champion?" (D11)
+
 
 @lru_cache
 def get_settings() -> Settings:

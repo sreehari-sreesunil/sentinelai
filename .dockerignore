@@ -1,0 +1,17 @@
+# Keep the build context small: only Dockerfile, docker/, pyproject.toml, README.md, sentinel/ are needed.
+.git
+.venv
+.dvc
+data
+logs
+mlartifacts
+mlruns
+mlflow.db
+project-docs
+tests
+scripts
+docs
+**/__pycache__
+*.egg-info
+.pytest_cache
+.env

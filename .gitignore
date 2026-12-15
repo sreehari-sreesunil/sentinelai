@@ -15,6 +15,9 @@ mlruns/
 mlartifacts/
 mlflow.db
 
+# Prediction logs (JSONL written by the API, read by the drift worker)
+logs/
+
 # Processed data is rebuilt from raw by code
 data/processed/
 

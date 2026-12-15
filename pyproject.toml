@@ -16,11 +16,14 @@ dependencies = [
     "xgboost-cpu>=3.0,<4",      # CPU-only wheel: ~2 MB vs ~100+ MB for the CUDA build
     "mlflow>=3.0,<4",
     "pydantic-settings>=2.6,<3",
+    "fastapi>=0.115,<1",        # HTTP API: /predict, /health (Session 02)
+    "uvicorn>=0.30,<1",         # ASGI server that runs the FastAPI app
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
+    "httpx>=0.27",              # FastAPI's TestClient sends requests through httpx
     "ruff>=0.8",
     "dvc[gdrive]>=3.60,<4",     # data versioning; Google Drive remote
     # PyDrive2 pins pyOpenSSL<=24.2.1, so pip picks an old pyOpenSSL that crashes on the new
