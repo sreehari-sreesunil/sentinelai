@@ -4,17 +4,26 @@ Run locally:  uvicorn sentinel.serving.api:app --port 8000
 """
 
 import asyncio
+import json
 import logging
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
 
 import mlflow
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
+from prometheus_client import make_asgi_app
+from pydantic import BaseModel, Field
 
+from sentinel.agent.graph import Sentinel, read_incidents
 from sentinel.config import Settings, get_settings
-from sentinel.serving.model_store import ChampionStore
+from sentinel.drift.injector import SCENARIOS
+from sentinel.serving import metrics as m
+from sentinel.serving.drift_service import DriftService, proba_fn
+from sentinel.serving.model_store import ChampionStore, FileModelStore
 from sentinel.serving.prediction_log import PredictionLogger
 from sentinel.serving.schemas import HealthResponse, PredictResponse, Transaction
 
@@ -39,6 +48,21 @@ async def reload_loop(store: ChampionStore, interval_s: float) -> None:
             log.exception("champion refresh failed; keeping v%s", store.version)
 
 
+class SimulateRequest(BaseModel):
+    scenario: str = Field("covariate_shift", description=f"one of: none, {', '.join(SCENARIOS)}")
+    n_rows: int = Field(5000, ge=100, le=10_000)
+    seed: int = 42
+
+
+def make_store(s: Settings):
+    """Registry mode (laptop, Compose) or file mode (Railway: one container, no MLflow)."""
+    if s.model_source == "file":
+        meta = json.loads((s.deploy_dir / "model_meta.json").read_text())
+        return FileModelStore(s.deploy_dir / "champion.ubj", str(meta["version"]))
+    mlflow.set_tracking_uri(s.mlflow_tracking_uri)
+    return ChampionStore(s.registered_model, experiment=s.mlflow_experiment)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """App factory: tests pass their own Settings; production uses the env-based defaults."""
     s = settings or get_settings()
@@ -46,19 +70,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Runs once at startup (before the first request) and once at shutdown (after `yield`).
-        mlflow.set_tracking_uri(s.mlflow_tracking_uri)
-        store = ChampionStore(s.registered_model)
+        store = make_store(s)
         try:
             store.refresh()
         except Exception:  # registry down -> start anyway; /health says no_model
             log.exception("could not load champion at startup")
         app.state.store = store
         app.state.pred_log = PredictionLogger(s.prediction_log_path)
-        reloader = asyncio.create_task(reload_loop(store, s.reload_interval_s))
+        app.state.drift = app.state.agent = None
+        app.state.agent_lock = threading.Lock()   # one agent run at a time
+        if store.version is not None and (s.deploy_dir / "reference.parquet").exists():
+            try:
+                d = DriftService(s.deploy_dir, s.prediction_log_path, proba_fn(store))
+                app.state.drift = d
+                app.state.agent = Sentinel(d.engine, store, d.reference, d.predict, d.ref_probs,
+                                           s.incident_log_path, train_base=d.train_base)
+            except Exception:  # drift is an extra: never stop /predict from serving
+                log.exception("drift engine / agent failed to start")
+        if store.version and store.version.isdigit():
+            m.MODEL_VERSION.set(int(store.version))
+        # File mode has nothing to poll: the model only changes with a new deploy.
+        reloader = None
+        if s.model_source != "file":
+            reloader = asyncio.create_task(reload_loop(store, s.reload_interval_s))
         yield
-        reloader.cancel()  # shutdown: stop the background loop cleanly
+        if reloader:
+            reloader.cancel()  # shutdown: stop the background loop cleanly
 
-    app = FastAPI(title="SentinelAI", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="SentinelAI",
+        version="0.2.0",
+        description="Fraud model that watches itself: /predict, drift detection "
+                    "(/drift/*), and a LangGraph agent that diagnoses, decides, retrains and "
+                    "promotes (/agent/run). Try POST /agent/run with scenario=concept_drift.",
+        lifespan=lifespan,
+    )
+    app.mount("/metrics", make_asgi_app())   # Prometheus scrapes this
 
     @app.get("/health", response_model=HealthResponse)
     def health(request: Request, response: Response) -> HealthResponse:
@@ -93,7 +140,61 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             features=features, fraud_probability=proba, is_fraud=resp.is_fraud,
             latency_ms=(time.perf_counter() - t0) * 1000,
         )
+        m.PREDICTIONS.labels(model_version=version).inc()
+        m.FRAUD_FLAGS.inc(resp.is_fraud)
+        m.LATENCY.observe(time.perf_counter() - t0)
         return resp
+
+    def drift_service(request: Request) -> DriftService:
+        svc = request.app.state.drift
+        if svc is None:
+            raise HTTPException(status_code=503, detail="drift engine not available")
+        return svc
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse("/docs")   # the live demo opens on the interactive API page
+
+    @app.get("/drift/report")
+    def drift_report(request: Request, last_n: int = Query(1000, ge=50, le=20_000)) -> dict:
+        """Drift of the last `last_n` real predictions vs the training reference (no labels)."""
+        result = drift_service(request).report(last_n)
+        if result.get("status") == "ok":
+            m.DRIFT_SEVERITY.set(result["severity"]["score"])
+            m.DRIFTED_FEATURES.set(len(result["drifted_features"]))
+        return result
+
+    @app.post("/drift/simulate")
+    def drift_simulate(body: SimulateRequest, request: Request) -> dict:
+        """Inject a drift scenario into a labelled holdout window and run every detector."""
+        if body.scenario != "none" and body.scenario not in SCENARIOS:
+            raise HTTPException(status_code=422, detail=f"scenario must be none or {SCENARIOS}")
+        return drift_service(request).simulate(body.scenario, body.n_rows, body.seed)
+
+    @app.post("/agent/run")
+    def agent_run(body: SimulateRequest, request: Request) -> dict:
+        """Self-healing loop on a simulated window: diagnose -> assess -> decide -> execute
+        (retrain + promote if >= 0.5% better) -> report. Returns the incident record."""
+        if body.scenario != "none" and body.scenario not in SCENARIOS:
+            raise HTTPException(status_code=422, detail=f"scenario must be none or {SCENARIOS}")
+        agent: Sentinel | None = request.app.state.agent
+        if agent is None:
+            raise HTTPException(status_code=503, detail="agent not available")
+        window = drift_service(request).window(body.scenario, body.n_rows, body.seed)
+        with request.app.state.agent_lock:
+            incident = agent.run(window, scenario=body.scenario)
+        m.AGENT_ACTIONS.labels(action=incident["action"]).inc()
+        m.DRIFT_SEVERITY.set(incident["severity"]["score"])
+        if incident["model_version_after"] != incident["model_version_before"]:
+            m.PROMOTIONS.inc()
+            if str(incident["model_version_after"]).isdigit():
+                m.MODEL_VERSION.set(int(incident["model_version_after"]))
+        return incident
+
+    @app.get("/incidents")
+    def incidents(last_n: int = Query(20, ge=1, le=200)) -> list[dict]:
+        """Most recent agent incident reports (newest last)."""
+        return read_incidents(s.incident_log_path, last_n)
 
     return app
 

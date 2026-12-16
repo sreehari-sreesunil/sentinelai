@@ -1,0 +1,5 @@
+{
+  "model_name": "fraud-xgboost",
+  "version": "1",
+  "holdout_roc_auc": 0.9830057247994562
+}

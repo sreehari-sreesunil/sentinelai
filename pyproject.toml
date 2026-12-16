@@ -13,11 +13,14 @@ dependencies = [
     "pandas>=3.0,<4",
     "pyarrow>=20",              # parquet read/write for the processed splits
     "scikit-learn>=1.8,<2",
+    "scipy>=1.13,<2",           # KS test (ks_2samp) for drift; already installed by scikit-learn
     "xgboost-cpu>=3.0,<4",      # CPU-only wheel: ~2 MB vs ~100+ MB for the CUDA build
     "mlflow>=3.0,<4",
     "pydantic-settings>=2.6,<3",
     "fastapi>=0.115,<1",        # HTTP API: /predict, /health (Session 02)
     "uvicorn>=0.30,<1",         # ASGI server that runs the FastAPI app
+    "langgraph>=1.0,<2",        # Sentinel agent state machine
+    "prometheus-client>=0.21",  # /metrics endpoint
 ]
 
 [project.optional-dependencies]

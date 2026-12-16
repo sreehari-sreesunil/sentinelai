@@ -1,4 +1,4 @@
-# SentinelAI local stack (Session 02): MLflow tracking/registry server + the fraud API.
+# SentinelAI local stack: MLflow tracking/registry server + the fraud API (+ optional monitoring).
 # Start:  docker compose up -d --build      Stop:  docker compose down   (volumes are kept)
 name: sentinelai
 
@@ -33,6 +33,7 @@ services:
     environment:
       SENTINEL_MLFLOW_TRACKING_URI: http://mlflow:5000   # service name = hostname on the compose network
       SENTINEL_PREDICTION_LOG_PATH: /data/logs/predictions.jsonl
+      SENTINEL_MODEL_SOURCE: registry   # image default is "file" (Railway); Compose uses MLflow
     ports:
       - "8000:8000"
     volumes:
@@ -48,6 +49,29 @@ services:
       retries: 3
       start_period: 15s
     restart: unless-stopped
+
+  # Monitoring (optional, ~1 GB of images):  docker compose --profile monitoring up -d
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on: [api]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: ["monitoring"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"       # local demo only: no login screen
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
 
 volumes:
   mlflow-data:

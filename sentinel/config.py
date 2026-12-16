@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     prediction_log_path: Path = ROOT / "logs" / "predictions.jsonl"  # API -> drift worker (D3)
     reload_interval_s: float = 30.0  # how often the API asks the registry "new champion?" (D11)
 
+    # Deploy (Railway): "registry" = load the champion from MLflow (laptop, Compose);
+    # "file" = load the champion exported into deploy/ (one container, no MLflow server).
+    model_source: str = "registry"
+    incident_log_path: Path = ROOT / "logs" / "incidents.jsonl"   # agent reports, one per line
+    deploy_dir: Path = ROOT / "deploy"
+
 
 @lru_cache
 def get_settings() -> Settings:

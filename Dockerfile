@@ -22,10 +22,19 @@ COPY sentinel/ sentinel/
 # --no-deps: the libraries above are the image's deps; don't pull full mlflow from pyproject.
 RUN pip install --no-deps .
 
+# Railway bundle (scripts/export_deploy_bundle.py): champion model file + drift reference data.
+COPY deploy/ deploy/
+
 # Never run as root inside the container.
 RUN useradd --create-home --uid 1000 app && mkdir -p /data/logs && chown app /data/logs
 USER app
 
-ENV SENTINEL_PREDICTION_LOG_PATH=/data/logs/predictions.jsonl
+# Defaults = Railway mode: serve the bundled model file, no MLflow server needed.
+# Compose overrides SENTINEL_MODEL_SOURCE=registry to use its MLflow server instead.
+ENV SENTINEL_PREDICTION_LOG_PATH=/data/logs/predictions.jsonl \
+    SENTINEL_MODEL_SOURCE=file \
+    SENTINEL_DEPLOY_DIR=/app/deploy \
+    SENTINEL_INCIDENT_LOG_PATH=/data/logs/incidents.jsonl
 EXPOSE 8000
-CMD ["uvicorn", "sentinel.serving.api:app", "--host", "0.0.0.0", "--port", "8000"]
+# Shell form so ${PORT} expands: Railway tells the app which port to listen on via $PORT.
+CMD uvicorn sentinel.serving.api:app --host 0.0.0.0 --port ${PORT:-8000}
