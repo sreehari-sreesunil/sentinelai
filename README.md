@@ -107,14 +107,24 @@ by `python scripts/export_deploy_bundle.py` (no MLflow server needed in producti
   "env": {"SENTINEL_API_URL": "https://sentinelai-production-76e30aec.up.railway.app"}}}}
 ```
 
+## Streamlit UI
+
+`streamlit_app/app.py` is a thin client over the API (inject drift, run the agent, detector
+table, PSI chart, champion vs challenger, incident history):
+
+```bash
+pip install -r streamlit_app/requirements.txt
+SENTINEL_API_URL=http://localhost:8000 streamlit run streamlit_app/app.py
+```
+
 ## Stack
 
-Python 3.12, XGBoost, scikit-learn, SciPy, FastAPI, MLflow, LangGraph, Gemini/Groq, FastMCP, Prometheus, Grafana,
+Python 3.12, XGBoost, scikit-learn, SciPy, FastAPI, MLflow, LangGraph, Gemini/Groq, FastMCP, Streamlit, Prometheus, Grafana,
 Docker Compose, GitHub Actions, DVC, Railway.
 
 ## Scope and honest limits
 
 Cut on 16 Dec to ship on time (ADR 0008): DistilBERT sentiment and LSTM/Prophet forecaster
-models, Spark aggregation, Streamlit UI (replaced by a one-page dashboard at `/`). Limits: the live demo
+models, Spark aggregation. Limits: the live demo
 simulates labelled drift windows from the holdout (real chargeback labels don't exist here);
 on Railway promoted models live in memory and reset on redeploy.

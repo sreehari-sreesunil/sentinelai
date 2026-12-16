@@ -46,3 +46,6 @@ priority list, the XGBoost self-healing loop and the mandatory stack stay; the r
 - Still cut: Streamlit (the one-page dashboard at `/` covers it), DistilBERT, forecaster, Spark.
 - Update: provider is switchable. `SENTINEL_GEMINI_API_KEY` (Gemini Flash free tier,
   OpenAI-compatible endpoint, JSON schema enforced) wins over `SENTINEL_GROQ_API_KEY`.
+- Update: Streamlit added back as `streamlit_app/` (thin HTTP client of the API, own
+  requirements file), deployed on Streamlit Community Cloud; the `/` dashboard stays as the
+  zero-dependency fallback.
