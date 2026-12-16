@@ -131,6 +131,8 @@ def explain(incident: dict, api_key: str | None, model: str, timeout_s: float = 
 
         # Temperature 0 makes the response more deterministic.
         "temperature": 0,
+        # Gemini 3 models "think" before answering; low keeps the reply within the timeout.
+        **({"reasoning_effort": "low"} if provider == "gemini" else {}),
 
         # Ask the API to return a JSON object instead of ordinary text.
         "response_format": ({"type": "json_schema", "json_schema": REPLY_SCHEMA}

@@ -41,10 +41,10 @@ class Settings(BaseSettings):
     # LLM explanations (Gemini or Groq). No key -> template text; the policy decides either way.
     groq_api_key: str | None = None
     groq_model: str = "llama-3.3-70b-versatile"
-    groq_timeout_s: float = 8.0  # also used for Gemini
+    groq_timeout_s: float = 25.0  # also used for Gemini
     # Gemini (free tier, OpenAI-compatible endpoint). If set, it is used instead of Groq.
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-2.5-flash-lite"  # fast, free tier; override SENTINEL_GEMINI_MODEL
     deploy_dir: Path = ROOT / "deploy"
 
 

@@ -49,6 +49,10 @@ PAGE = r"""<!DOCTYPE html>
   .empty { color:var(--muted); font-size:14px; }
   a { color:var(--accent); }
   .flow { color:var(--muted); font-size:13px; margin-top:6px; }
+  .inc { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; }
+  .inc h3 { margin:0 0 8px; font-size:15px; }
+  .call { font-family:ui-monospace,Consolas,monospace; font-size:12px; color:var(--muted); }
+  details pre { white-space:pre-wrap; font-size:12px; color:var(--muted); max-height:300px; overflow:auto; }
 </style>
 </head>
 <body>
@@ -78,7 +82,7 @@ PAGE = r"""<!DOCTYPE html>
       <code id="mcpurl"></code> and sees these tools. Click one to call it through the real MCP
       protocol: MCP client → MCP server → this API. Same policy and promotion gate apply.</div>
     <div class="scen" id="mcptools"></div>
-    <pre id="mcpout" style="white-space:pre-wrap;font-size:12px;color:var(--muted);max-height:320px;overflow:auto;margin:12px 0 0"></pre>
+    <div id="mcpout" style="margin-top:14px"></div>
   </section>
 </main>
 <script>
@@ -185,13 +189,57 @@ async function mcpTools() {
   $("mcptools").innerHTML = tools.map(t =>
     `<button onclick="mcpCall('${t.name}')"><b>${t.name}</b><span>${esc((t.description||"").split("\n")[0])}</span></button>`).join("");
 }
+function incidentCard(i) {
+  const rt = i.retrain, ex = i.explanation;
+  let gate = "";
+  if (rt && rt.status === "done") {
+    gate = `<div>Retrain</div><div>champion ${fmt(rt.champion_roc_auc,4)} vs challenger ${fmt(rt.challenger_roc_auc,4)}
+      (${(rt.relative_gain*100).toFixed(1)}%): ${rt.promoted ? '<span class="none">PROMOTED</span>' : '<span class="high">rejected by gate</span>'}</div>`;
+  }
+  return `<div class="inc"><h3>${esc(i.scenario)} · <span class="sev ${i.severity.level}">${i.severity.level}</span>
+      <span class="sub">${esc((i.ts||"").slice(0,19).replace("T"," "))} UTC</span></h3><div class="kv">
+    <div>Action</div><div><b>${esc(i.action)}</b></div>
+    <div>Why</div><div>${esc(i.reason)}</div>
+    <div>Evidence</div><div>${esc(i.assessment)}</div>
+    <div>Model</div><div>v${esc(i.model_version_before)} → v${esc(i.model_version_after)}</div>
+    ${gate}
+    ${ex ? `<div>Explanation</div><div>${esc(ex.summary)} ${esc(ex.next_step)} <span class="sub">(${esc(ex.source)})</span></div>` : ""}
+  </div></div>`;
+}
+
+function driftCard(r) {
+  if (r.status && r.status !== "ok") return `<div class="inc">Status: <b>${esc(r.status)}</b> ${r.n_rows !== undefined ? `(${r.n_rows} rows, need ${r.min_rows})` : ""}</div>`;
+  const perf = r.performance || {};
+  return `<div class="inc"><h3>Drift report${r.scenario ? " · " + esc(r.scenario) : ""} ·
+      <span class="sev ${r.severity.level}">${r.severity.level}</span> (${fmt(r.severity.score,2)})</h3><div class="kv">
+    <div>Rows checked</div><div>${r.n_rows}</div>
+    <div>Drifted features</div><div>${r.drifted_features.length ? esc(r.drifted_features.join(", ")) : "none"}</div>
+    <div>IsolationForest</div><div>${fmt(r.multivariate.rate_ratio,2)}× normal anomaly rate${r.multivariate.drifted ? " (fired)" : ""}</div>
+    <div>ADWIN</div><div>${r.prediction_change ? "prediction stream shifted" : "stable"}</div>
+    <div>Performance</div><div>${perf.roc_auc ? `ROC-AUC ${fmt(perf.roc_auc)} vs ${fmt(perf.baseline_roc_auc)} (${esc(perf.status)})` : esc(perf.status || "no labels")}</div>
+  </div></div>`;
+}
+
+function mcpReport(tool, res) {
+  if (res && res.detail) return `<div class="inc critical">Error: ${esc(JSON.stringify(res.detail))}</div>`;
+  if (tool === "model_health") return `<div class="inc"><h3>Model health</h3><div class="kv">
+      <div>Status</div><div class="${res.status === "ok" ? "none" : "critical"}"><b>${esc(res.status)}</b></div>
+      <div>Model</div><div>${esc(res.model_name)}</div><div>Champion</div><div>v${esc(res.model_version)}</div></div></div>`;
+  if (tool === "list_incidents") return res.length ? res.slice().reverse().map(incidentCard).join("") : '<div class="empty">No incidents yet.</div>';
+  if (tool === "run_agent") return incidentCard(res);
+  return driftCard(res);   // simulate_drift, drift_report
+}
+
 async function mcpCall(tool) {
   const args = MCP_ARGS[tool] || {};
-  $("mcpout").textContent = `→ tools/call ${tool} ${JSON.stringify(args)}\n...`;
+  const call = `<div class="call">AI called tool <b>${tool}</b>(${esc(JSON.stringify(args))}) via MCP</div>`;
+  $("mcpout").innerHTML = call + '<div class="empty">running...</div>';
   const r = await fetch("/mcp-call", {method: "POST", headers: {"Content-Type": "application/json"},
                                       body: JSON.stringify({tool, arguments: args})});
   const data = await r.json();
-  $("mcpout").textContent = `→ tools/call ${tool} ${JSON.stringify(args)}\n← ` + JSON.stringify(data.result ?? data, null, 2);
+  const res = data.result ?? data;
+  $("mcpout").innerHTML = call + mcpReport(tool, res) +
+    `<details><summary class="sub">Raw MCP response (what the AI receives)</summary><pre>${esc(JSON.stringify(res, null, 2))}</pre></details>`;
   history(); health();
 }
 health(); history(); mcpTools();
