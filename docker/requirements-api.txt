@@ -12,3 +12,4 @@ pyarrow>=20                 # read the deploy/ parquet files (drift reference)
 scipy>=1.13,<2              # KS test in the drift engine
 langgraph>=1.0,<2           # the Sentinel agent state machine
 prometheus-client>=0.21     # /metrics for Prometheus
+fastmcp>=4,<5               # MCP server mounted at /mcp (same tools as the stdio server)

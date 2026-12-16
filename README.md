@@ -98,7 +98,7 @@ by `python scripts/export_deploy_bundle.py` (no MLflow server needed in producti
   tier via `SENTINEL_GEMINI_API_KEY`, or Groq via `SENTINEL_GROQ_API_KEY`; temperature 0, JSON
   output) to explain the incident for the on-call engineer. The decided action is passed in as
   a fact and cannot be changed; no key or any failure falls back to a template.
-- **MCP server** (FastMCP, stdio): `python -m sentinel.mcp_server` exposes `model_health`,
+- **MCP server** (FastMCP): live over HTTP at `<live URL>/mcp/` (dashboard panel 4 calls it), or locally over stdio with `python -m sentinel.mcp_server`; it exposes `model_health`,
   `drift_report`, `simulate_drift`, `run_agent`, `list_incidents` to an AI assistant. Claude
   Desktop config:
 
@@ -109,7 +109,7 @@ by `python scripts/export_deploy_bundle.py` (no MLflow server needed in producti
 
 ## Streamlit UI
 
-`streamlit_app/app.py` is a thin client over the API (inject drift, run the agent, detector
+Live: https://sentinelai-f7bqummu7tzrhmqekwjmcg.streamlit.app/ . `streamlit_app/app.py` is a thin client over the API (inject drift, run the agent, detector
 table, PSI chart, champion vs challenger, incident history):
 
 ```bash

@@ -21,6 +21,7 @@ dependencies = [
     "uvicorn>=0.30,<1",         # ASGI server that runs the FastAPI app
     "langgraph>=1.0,<2",        # Sentinel agent state machine
     "prometheus-client>=0.21",  # /metrics endpoint
+    "fastmcp>=4,<5",            # MCP server: stdio (laptop) + HTTP at /mcp (API)
 ]
 
 [project.optional-dependencies]
@@ -28,7 +29,6 @@ dev = [
     "pytest>=8",
     "httpx>=0.27",              # FastAPI's TestClient sends requests through httpx
     "ruff>=0.8",
-    "fastmcp>=2.10,<5",         # MCP server (sentinel/mcp_server.py), run on the laptop
     "dvc[gdrive]>=3.60,<4",     # data versioning; Google Drive remote
     # PyDrive2 pins pyOpenSSL<=24.2.1, so pip picks an old pyOpenSSL that crashes on the new
     # `cryptography` DVC itself needs (error: module 'lib' has no attribute 'GEN_EMAIL').

@@ -37,4 +37,6 @@ ENV SENTINEL_PREDICTION_LOG_PATH=/data/logs/predictions.jsonl \
     SENTINEL_INCIDENT_LOG_PATH=/data/logs/incidents.jsonl
 EXPOSE 8000
 # Shell form so ${PORT} expands: Railway tells the app which port to listen on via $PORT.
-CMD uvicorn sentinel.serving.api:app --host 0.0.0.0 --port ${PORT:-8000}
+# SENTINEL_API_URL: the in-process MCP tools call this API itself over localhost.
+CMD SENTINEL_API_URL=${SENTINEL_API_URL:-http://127.0.0.1:${PORT:-8000}} \
+    uvicorn sentinel.serving.api:app --host 0.0.0.0 --port ${PORT:-8000}

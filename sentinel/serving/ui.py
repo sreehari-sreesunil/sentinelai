@@ -72,6 +72,14 @@ PAGE = r"""<!DOCTYPE html>
     <section class="card"><h2>3. What each detector saw</h2><div id="detectors" class="empty">-</div></section>
   </div>
   <section class="card"><h2>Incident history</h2><div id="history" class="empty">No incidents yet.</div></section>
+  <section class="card">
+    <h2>4. AI assistant tools (MCP)</h2>
+    <div class="sub" style="margin-bottom:10px">An AI assistant (Claude Desktop, Cursor...) connects to
+      <code id="mcpurl"></code> and sees these tools. Click one to call it through the real MCP
+      protocol: MCP client → MCP server → this API. Same policy and promotion gate apply.</div>
+    <div class="scen" id="mcptools"></div>
+    <pre id="mcpout" style="white-space:pre-wrap;font-size:12px;color:var(--muted);max-height:320px;overflow:auto;margin:12px 0 0"></pre>
+  </section>
 </main>
 <script>
 const SCEN = [
@@ -169,7 +177,24 @@ async function run(scenario) {
 
 $("scenarios").innerHTML = SCEN.map(([k, t, d]) =>
   `<button onclick="run('${k}')"><b>${t}</b><span>${d}</span></button>`).join("");
-health(); history();
+const MCP_ARGS = {list_incidents: {last_n: 3}, simulate_drift: {scenario: "prior_shift"},
+                 run_agent: {scenario: "concept_drift"}, drift_report: {last_n: 1000}, model_health: {}};
+async function mcpTools() {
+  $("mcpurl").textContent = location.origin + "/mcp/";
+  const tools = await (await fetch("/mcp-tools")).json();
+  $("mcptools").innerHTML = tools.map(t =>
+    `<button onclick="mcpCall('${t.name}')"><b>${t.name}</b><span>${esc((t.description||"").split("\n")[0])}</span></button>`).join("");
+}
+async function mcpCall(tool) {
+  const args = MCP_ARGS[tool] || {};
+  $("mcpout").textContent = `→ tools/call ${tool} ${JSON.stringify(args)}\n...`;
+  const r = await fetch("/mcp-call", {method: "POST", headers: {"Content-Type": "application/json"},
+                                      body: JSON.stringify({tool, arguments: args})});
+  const data = await r.json();
+  $("mcpout").textContent = `→ tools/call ${tool} ${JSON.stringify(args)}\n← ` + JSON.stringify(data.result ?? data, null, 2);
+  history(); health();
+}
+health(); history(); mcpTools();
 </script>
 </body>
 </html>

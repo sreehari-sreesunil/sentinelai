@@ -15,6 +15,7 @@ import mlflow
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
+from fastmcp import Client
 from prometheus_client import make_asgi_app
 from pydantic import BaseModel, Field
 
@@ -22,6 +23,7 @@ from sentinel.agent.explain import explain, pick_llm
 from sentinel.agent.graph import Sentinel, read_incidents
 from sentinel.config import Settings, get_settings
 from sentinel.drift.injector import SCENARIOS
+from sentinel.mcp_server import mcp
 from sentinel.serving import metrics as m
 from sentinel.serving.drift_service import DriftService, proba_fn
 from sentinel.serving.model_store import ChampionStore, FileModelStore
@@ -56,6 +58,27 @@ class SimulateRequest(BaseModel):
     seed: int = 42
 
 
+class McpCall(BaseModel):
+    tool: str
+    arguments: dict = Field(default_factory=dict)
+
+
+MCP_DEMO_TOOLS = ("model_health", "list_incidents", "simulate_drift", "run_agent",
+                  "drift_report")
+
+
+async def _mcp_list() -> list[dict]:
+    async with Client(mcp) as c:   # in-memory MCP session: real protocol, no network hop
+        return [{"name": t.name, "description": t.description} for t in await c.list_tools()]
+
+
+async def _mcp_call(tool: str, arguments: dict) -> dict:
+    async with Client(mcp) as c:
+        r = await c.call_tool(tool, arguments)
+        data = r.data if r.data is not None else json.loads(r.content[0].text)
+        return {"tool": tool, "arguments": arguments, "result": data}
+
+
 def make_store(s: Settings):
     """Registry mode (laptop, Compose) or file mode (Railway: one container, no MLflow)."""
     if s.model_source == "file":
@@ -68,6 +91,9 @@ def make_store(s: Settings):
 def create_app(settings: Settings | None = None) -> FastAPI:
     """App factory: tests pass their own Settings; production uses the env-based defaults."""
     s = settings or get_settings()
+    # MCP over HTTP at /mcp/: remote AI clients can use the same 5 tools as the stdio server.
+    # stateless + JSON responses = plain request/response, works behind Railway's proxy.
+    mcp_http = mcp.http_app(path="/", stateless_http=True, json_response=True)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -100,7 +126,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         reloader = None
         if s.model_source != "file":
             reloader = asyncio.create_task(reload_loop(store, s.reload_interval_s))
-        yield
+        async with mcp_http.lifespan(app):   # the MCP app needs its own startup/shutdown
+            yield
         if reloader:
             reloader.cancel()  # shutdown: stop the background loop cleanly
 
@@ -113,6 +140,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.mount("/metrics", make_asgi_app())   # Prometheus scrapes this
+    app.mount("/mcp", mcp_http)               # MCP endpoint for AI clients
+
+    @app.get("/mcp-tools")
+    def mcp_tools() -> list[dict]:
+        """The tools an AI assistant sees through MCP (read from the MCP server itself)."""
+        return asyncio.run(_mcp_list())
+
+    @app.post("/mcp-call")
+    def mcp_call(body: McpCall) -> dict:
+        """Call one MCP tool exactly like an AI client would (MCP client -> MCP server -> API).
+
+        Sync def on purpose: it runs in a worker thread with its own event loop, so the tool's
+        HTTP call back into this API never blocks the main loop.
+        """
+        if body.tool not in MCP_DEMO_TOOLS:
+            raise HTTPException(status_code=422, detail=f"tool must be one of {MCP_DEMO_TOOLS}")
+        return asyncio.run(_mcp_call(body.tool, body.arguments))
 
     @app.get("/health", response_model=HealthResponse)
     def health(request: Request, response: Response) -> HealthResponse:

@@ -72,3 +72,12 @@ def test_dashboard_page_is_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "text/html" in r.headers["content-type"]
     assert "/agent/run" in r.text   # the page drives the agent endpoint
+
+
+def test_mcp_tools_listed_and_callable_from_the_api(client, monkeypatch):
+    from sentinel import mcp_server
+    monkeypatch.setattr(mcp_server, "_call", lambda path, body=None, timeout=60: {"path": path})
+    names = {t["name"] for t in client.get("/mcp-tools").json()}
+    assert {"model_health", "run_agent", "list_incidents"} <= names
+    r = client.post("/mcp-call", json={"tool": "model_health", "arguments": {}}).json()
+    assert r["result"] == {"path": "/health"}
