@@ -5,7 +5,7 @@ compares live data with the training data; a LangGraph agent diagnoses the probl
 what to do, retrains a challenger when that helps, and promotes it only if it is measurably
 better. Every number below is reproducible from [docs/benchmarks.md](docs/benchmarks.md).
 
-**Live demo:** LIVE_URL (opens the interactive API docs)
+**Live demo:** https://sentinelai-production-76e30aec.up.railway.app (dashboard: inject a drift scenario, watch the agent decide; API docs at [/docs](https://sentinelai-production-76e30aec.up.railway.app/docs))
 
 ## Architecture
 
@@ -36,7 +36,7 @@ flowchart LR
 
 ## Try it (live demo)
 
-Open the live URL, then in the interactive docs:
+Open the live URL and click a scenario on the dashboard, or call the API from [/docs](https://sentinelai-production-76e30aec.up.railway.app/docs):
 
 | Call | What you see |
 |---|---|
@@ -100,6 +100,6 @@ Docker Compose, GitHub Actions, DVC, Railway.
 ## Scope and honest limits
 
 Cut on 16 Dec to ship on time (ADR 0008): DistilBERT sentiment and LSTM/Prophet forecaster
-models, Spark aggregation, Streamlit UI, Groq LLM explanations. Limits: the live demo
+models, Spark aggregation, Streamlit UI (replaced by a one-page dashboard at `/`), Groq LLM explanations. Limits: the live demo
 simulates labelled drift windows from the holdout (real chargeback labels don't exist here);
 on Railway promoted models live in memory and reset on redeploy.

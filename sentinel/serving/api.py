@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 import mlflow
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse
 from prometheus_client import make_asgi_app
 from pydantic import BaseModel, Field
 
@@ -26,6 +26,7 @@ from sentinel.serving.drift_service import DriftService, proba_fn
 from sentinel.serving.model_store import ChampionStore, FileModelStore
 from sentinel.serving.prediction_log import PredictionLogger
 from sentinel.serving.schemas import HealthResponse, PredictResponse, Transaction
+from sentinel.serving.ui import PAGE
 
 # uvicorn configures only its own loggers; this makes our "loaded fraud-xgboost v2" lines visible
 # in `docker compose logs api`.
@@ -152,8 +153,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return svc
 
     @app.get("/", include_in_schema=False)
-    def root() -> RedirectResponse:
-        return RedirectResponse("/docs")   # the live demo opens on the interactive API page
+    def root() -> HTMLResponse:
+        return HTMLResponse(PAGE)   # one-page dashboard; it calls the endpoints below
 
     @app.get("/drift/report")
     def drift_report(request: Request, last_n: int = Query(1000, ge=50, le=20_000)) -> dict:

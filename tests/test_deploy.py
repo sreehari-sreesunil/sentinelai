@@ -66,3 +66,9 @@ def test_agent_run_writes_an_incident(client):
     assert incident["action"] == "data_quality_incident"
     assert client.get("/incidents").json()[-1]["incident_id"] == incident["incident_id"]
     assert "sentinel_agent_actions_total" in client.get("/metrics/").text
+
+
+def test_dashboard_page_is_served(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert "/agent/run" in r.text   # the page drives the agent endpoint
