@@ -18,6 +18,7 @@ from typing import Any, TypedDict
 import pandas as pd
 from langgraph.graph import END, START, StateGraph
 
+from sentinel.agent.explain import explain
 from sentinel.agent.policy import decide, stuck_features
 from sentinel.agent.retrain import retrain_and_compare
 from sentinel.drift.engine import DriftEngine
@@ -70,7 +71,8 @@ class Sentinel:
     """
 
     def __init__(self, engine: DriftEngine, store, reference: pd.DataFrame, predict,
-                 ref_probs, incident_log: Path, train_base: pd.DataFrame | None = None):
+                 ref_probs, incident_log: Path, train_base: pd.DataFrame | None = None,
+                 explainer=None):
 
         # Save the components so all node functions can access them.
         # self means these values belong to this particular Sentinel instance.
@@ -78,6 +80,9 @@ class Sentinel:
         self.predict, self.ref_probs, self.incident_log = predict, ref_probs, incident_log
         # Data the challenger is retrained on (a train sample); falls back to the reference.
         self.train_base = reference if train_base is None else train_base
+        # explainer(incident) -> {"summary", "root_cause", "next_step", "source"}.
+        # Default: no LLM key -> template text (see sentinel/agent/explain.py).
+        self.explainer = explainer or (lambda inc: explain(inc, api_key=None, model=""))
 
         # Build and compile the LangGraph workflow.
         # This connects the nodes and defines the execution order.
@@ -297,6 +302,10 @@ class Sentinel:
             # If execution did not happen, retain the original version.
             "model_version_after": state.get("model_version_after", state["model_version_before"]),
         }
+
+        # LLM (or template) explanation, written AFTER the policy decided: it can describe
+        # the action, never change it.
+        incident["explanation"] = self.explainer(incident)
 
         # Ensure the incident log's parent directory exists.
         # parents=True creates missing parent directories.

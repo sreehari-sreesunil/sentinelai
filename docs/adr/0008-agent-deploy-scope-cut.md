@@ -33,3 +33,16 @@ priority list, the XGBoost self-healing loop and the mandatory stack stay; the r
 - A Railway redeploy resets promoted models and incidents (no persistent volume).
 - The demo windows are simulated from the holdout; live traffic gets `/drift/report` only,
   because real labels do not exist there.
+
+## Amendment (16 Dec 2026, evening): Groq explanations and MCP added back
+- **Groq** (`sentinel/agent/explain.py`): after the policy decides, the report node asks Groq
+  (`llama-3.3-70b-versatile`, temperature 0, JSON object with summary / root_cause /
+  next_step, 600-char cap, 8 s timeout) to explain the incident. The action is passed in as a
+  fact and cannot change. No key, timeout or malformed JSON -> template explanation.
+  Key: `SENTINEL_GROQ_API_KEY` (Railway variable / `.env`).
+- **MCP** (`sentinel/mcp_server.py`): FastMCP over stdio with 5 tools (model_health,
+  drift_report, simulate_drift, run_agent, list_incidents) that call the HTTP API
+  (`SENTINEL_API_URL`, default = Railway). Runs on the laptop, not on Railway.
+- Still cut: Streamlit (the one-page dashboard at `/` covers it), DistilBERT, forecaster, Spark.
+- Update: provider is switchable. `SENTINEL_GEMINI_API_KEY` (Gemini Flash free tier,
+  OpenAI-compatible endpoint, JSON schema enforced) wins over `SENTINEL_GROQ_API_KEY`.

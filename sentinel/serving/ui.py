@@ -102,6 +102,11 @@ function renderDecision(inc) {
     <div>Why</div><div>${esc(inc.reason)}</div>
     <div>Assessment</div><div>${esc(inc.assessment)}</div>
     <div>Model</div><div>v${esc(inc.model_version_before)} → v${esc(inc.model_version_after)}</div>`;
+  const ex = inc.explanation;
+  if (ex) {
+    html += `<div>Explanation</div><div>${esc(ex.summary)}<br><i>Cause:</i> ${esc(ex.root_cause)}
+             <br><i>Next:</i> ${esc(ex.next_step)}<br><span class="sub">${esc(ex.source)}</span></div>`;
+  }
   if (rt) {
     const verdict = rt.promoted ? '<span class="none">PROMOTED</span>'
                                 : '<span class="high">REJECTED by gate (needs ≥ 0.5% gain)</span>';

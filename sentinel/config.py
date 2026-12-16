@@ -37,6 +37,14 @@ class Settings(BaseSettings):
     # "file" = load the champion exported into deploy/ (one container, no MLflow server).
     model_source: str = "registry"
     incident_log_path: Path = ROOT / "logs" / "incidents.jsonl"   # agent reports, one per line
+
+    # LLM explanations (Gemini or Groq). No key -> template text; the policy decides either way.
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_timeout_s: float = 8.0  # also used for Gemini
+    # Gemini (free tier, OpenAI-compatible endpoint). If set, it is used instead of Groq.
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.8-flash"
     deploy_dir: Path = ROOT / "deploy"
 
 

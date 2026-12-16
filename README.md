@@ -92,14 +92,29 @@ SENTINEL_MLFLOW_TRACKING_URI=http://localhost:5000 python -m sentinel.models.tra
 Railway runs one container: the champion and a reference sample are exported into `deploy/`
 by `python scripts/export_deploy_bundle.py` (no MLflow server needed in production demo).
 
+## LLM explanations (Gemini / Groq) and MCP
+
+- **LLM explanations**: after the policy decides, the agent asks an LLM (Gemini Flash free
+  tier via `SENTINEL_GEMINI_API_KEY`, or Groq via `SENTINEL_GROQ_API_KEY`; temperature 0, JSON
+  output) to explain the incident for the on-call engineer. The decided action is passed in as
+  a fact and cannot be changed; no key or any failure falls back to a template.
+- **MCP server** (FastMCP, stdio): `python -m sentinel.mcp_server` exposes `model_health`,
+  `drift_report`, `simulate_drift`, `run_agent`, `list_incidents` to an AI assistant. Claude
+  Desktop config:
+
+```json
+{"mcpServers": {"sentinelai": {"command": "python", "args": ["-m", "sentinel.mcp_server"],
+  "env": {"SENTINEL_API_URL": "https://sentinelai-production-76e30aec.up.railway.app"}}}}
+```
+
 ## Stack
 
-Python 3.12, XGBoost, scikit-learn, SciPy, FastAPI, MLflow, LangGraph, Prometheus, Grafana,
+Python 3.12, XGBoost, scikit-learn, SciPy, FastAPI, MLflow, LangGraph, Gemini/Groq, FastMCP, Prometheus, Grafana,
 Docker Compose, GitHub Actions, DVC, Railway.
 
 ## Scope and honest limits
 
 Cut on 16 Dec to ship on time (ADR 0008): DistilBERT sentiment and LSTM/Prophet forecaster
-models, Spark aggregation, Streamlit UI (replaced by a one-page dashboard at `/`), Groq LLM explanations. Limits: the live demo
+models, Spark aggregation, Streamlit UI (replaced by a one-page dashboard at `/`). Limits: the live demo
 simulates labelled drift windows from the holdout (real chargeback labels don't exist here);
 on Railway promoted models live in memory and reset on redeploy.

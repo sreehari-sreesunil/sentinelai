@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse
 from prometheus_client import make_asgi_app
 from pydantic import BaseModel, Field
 
+from sentinel.agent.explain import explain, pick_llm
 from sentinel.agent.graph import Sentinel, read_incidents
 from sentinel.config import Settings, get_settings
 from sentinel.drift.injector import SCENARIOS
@@ -83,9 +84,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if store.version is not None and (s.deploy_dir / "reference.parquet").exists():
             try:
                 d = DriftService(s.deploy_dir, s.prediction_log_path, proba_fn(store))
+                llm_provider, llm_key, llm_model = pick_llm(s)
+                log.info("incident explanations: %s", llm_provider or "template (no LLM key)")
                 app.state.drift = d
                 app.state.agent = Sentinel(d.engine, store, d.reference, d.predict, d.ref_probs,
-                                           s.incident_log_path, train_base=d.train_base)
+                                           s.incident_log_path, train_base=d.train_base,
+                                           explainer=lambda inc: explain(
+                                               inc, llm_key, llm_model, s.groq_timeout_s,
+                                               provider=llm_provider or "groq"))
             except Exception:  # drift is an extra: never stop /predict from serving
                 log.exception("drift engine / agent failed to start")
         if store.version and store.version.isdigit():
